@@ -1,0 +1,728 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MTR 1801 洪水橋站 — 4-Winch Lifting Frame 3D 偏載講解</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" />
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      overflow: hidden;
+      background-color: #0b1120;
+      color: #e2e8f0;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    .mono {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+    /* Custom subtle scrollbars for side panel */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.5); }
+    ::-webkit-scrollbar-thumb { background: rgba(100, 116, 139, 0.5); border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(148, 163, 184, 0.8); }
+    input[type="range"] {
+      accent-color: #38bdf8;
+    }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body class="flex flex-col lg:flex-row h-screen w-screen overflow-hidden bg-slate-950 text-slate-100">
+  <!-- 3D Viewport Container -->
+  <main class="relative flex-1 h-[56vh] lg:h-full w-full overflow-hidden bg-slate-950">
+    <canvas id="scene-canvas" class="block w-full h-full cursor-grab active:cursor-grabbing"></canvas>
+
+    <!-- Top-Left Title & Status Badge -->
+    <div class="pointer-events-none absolute top-3 left-3 right-3 flex flex-wrap items-start justify-between gap-2 z-10">
+      <div class="pointer-events-auto bg-slate-900/85 backdrop-blur-md border border-slate-700/70 rounded-xl px-3.5 py-2.5 shadow-xl max-w-xl">
+        <div class="flex items-center gap-2 text-[11px] uppercase tracking-wider text-sky-400 font-semibold">
+          <span>MTR Contract 1801 · Hung Shui Kiu (HSK)</span>
+          <span class="px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700 mono">HSK001 / HSK002</span>
+        </div>
+        <h1 class="text-sm sm:text-base font-bold text-white leading-tight mt-0.5">
+          4-Winch Lifting Frame 偏載與 3-Point Overload 3D 講解
+        </h1>
+        <p class="text-[11px] text-slate-400 mt-0.5">
+          2.30m × 1.70m × 1.50–1.70m · 4× CHAMEAU WDD-500B (Form 3 SWL 2,000 kg / RP 80% 1,600 kg)
+        </p>
+      </div>
+
+      <!-- Camera Presets -->
+      <div class="pointer-events-auto flex items-center gap-1 bg-slate-900/85 backdrop-blur-md border border-slate-700/70 rounded-xl p-1 shadow-xl">
+        <button data-cam="iso" class="cam-btn px-2.5 py-1.5 rounded-lg text-xs font-medium bg-sky-500/20 text-sky-300 border border-sky-500/40 transition">Iso</button>
+        <button data-cam="front" class="cam-btn px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:bg-slate-800 transition">Front</button>
+        <button data-cam="top" class="cam-btn px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:bg-slate-800 transition">Plan</button>
+        <button data-cam="loadpath" class="cam-btn px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:bg-slate-800 transition">Load Path</button>
+      </div>
+    </div>
+
+    <!-- Overload Alert Banner -->
+    <div id="alert-banner" class="pointer-events-none absolute bottom-14 left-3 right-3 z-10 flex justify-center">
+      <div id="alert-box" class="px-4 py-2 rounded-xl border text-xs sm:text-sm font-semibold shadow-2xl backdrop-blur-md flex items-center gap-2 transition-all">
+        <span id="alert-dot" class="w-2.5 h-2.5 rounded-full"></span>
+        <span id="alert-text">載入中...</span>
+      </div>
+    </div>
+
+    <!-- Bottom Legend Bar -->
+    <div class="pointer-events-none absolute bottom-3 left-3 right-3 flex flex-wrap items-center justify-between gap-2 z-10 text-[11px]">
+      <div class="pointer-events-auto flex flex-wrap items-center gap-3 bg-slate-900/85 backdrop-blur-md border border-slate-700/70 rounded-xl px-3 py-1.5 shadow-lg">
+        <span class="flex items-center gap-1.5"><i class="w-2.5 h-2.5 rounded-full bg-emerald-400 inline-block"></i>安全 &lt;80% (RP 400kg)</span>
+        <span class="flex items-center gap-1.5"><i class="w-2.5 h-2.5 rounded-full bg-amber-400 inline-block"></i>踩線 80–100%</span>
+        <span class="flex items-center gap-1.5"><i class="w-2.5 h-2.5 rounded-full bg-rose-500 inline-block"></i>超載 &gt;500kg / 3-pt 爆煲</span>
+        <span class="flex items-center gap-1.5"><i class="w-2.5 h-2.5 rounded-full bg-fuchsia-400 inline-block"></i>CoG 重心</span>
+        <span class="flex items-center gap-1.5"><i class="w-2.5 h-2.5 rounded-full bg-cyan-400 inline-block"></i>幾何中心</span>
+      </div>
+      <div class="hidden sm:block bg-slate-900/75 border border-slate-800 rounded-lg px-2.5 py-1 text-slate-400">
+        拖曳旋轉 · 滾輪縮放 · 右鍵平移
+      </div>
+    </div>
+  </main>
+
+  <!-- Right Control & Briefing Panel -->
+  <aside class="w-full lg:w-[410px] xl:w-[440px] h-[44vh] lg:h-full bg-slate-900 border-t lg:border-t-0 lg:border-l border-slate-800 flex flex-col overflow-hidden">
+    <!-- Panel Tabs -->
+    <div class="grid grid-cols-3 border-b border-slate-800 bg-slate-950/60 p-1 gap-1 shrink-0">
+      <button data-tab="sim" class="tab-btn py-2 rounded-lg text-xs font-semibold bg-slate-800 text-sky-300 border border-slate-700">偏載模擬</button>
+      <button data-tab="winches" class="tab-btn py-2 rounded-lg text-xs font-semibold text-slate-400 hover:text-slate-200">Winch 荷載</button>
+      <button data-tab="brief" class="tab-btn py-2 rounded-lg text-xs font-semibold text-slate-400 hover:text-slate-200">審批講稿</button>
+    </div>
+
+    <!-- Tab 1: Simulation Controls -->
+    <div id="tab-sim" class="tab-content flex-1 overflow-y-auto p-4 space-y-4">
+      <!-- Scenario Presets -->
+      <div>
+        <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">工況預設 (Scenario Presets)</label>
+        <div class="grid grid-cols-1 gap-2">
+          <button data-preset="balanced" class="preset-btn text-left px-3 py-2.5 rounded-xl border border-slate-700 bg-slate-800/60 hover:border-sky-400/60 transition">
+            <div class="flex items-center justify-between text-xs font-semibold text-white">
+              <span>1. 理想 4 點均載 (Balanced 4-Point)</span>
+              <span class="text-emerald-400 mono">0% CoG</span>
+            </div>
+            <p class="text-[11px] text-slate-400 mt-0.5">4 台 Winch 平均分擔，1,508 kg 為 Form 3 75.4%（RP 80% 佔 94.3%）。</p>
+          </button>
+
+          <button data-preset="threept" class="preset-btn text-left px-3 py-2.5 rounded-xl border border-amber-500/60 bg-amber-950/25 hover:border-amber-400 transition">
+            <div class="flex items-center justify-between text-xs font-semibold text-amber-200">
+              <span>2. 偏載 3 點受重 (3-Point Eccentric / 1 角卸載)</span>
+              <span class="text-amber-400 mono">3 Active</span>
+            </div>
+            <p class="text-[11px] text-slate-300/80 mt-0.5">1 角鬆索／卸載後由 3 點承重（上限 1,500 kg），1,508 kg 已超額定總和！</p>
+          </button>
+
+          <button data-preset="severe" class="preset-btn text-left px-3 py-2.5 rounded-xl border border-rose-500/50 bg-rose-950/25 hover:border-rose-400 transition">
+            <div class="flex items-center justify-between text-xs font-semibold text-rose-200">
+              <span>3. 嚴重角隅偏載 (Severe Corner Bias)</span>
+              <span class="text-rose-400 mono">Spike</span>
+            </div>
+            <p class="text-[11px] text-slate-300/80 mt-0.5">重心大幅偏移（X +34%, Y +28%），單台 Winch 衝破 500 kg SWL。</p>
+          </button>
+        </div>
+      </div>
+
+      <!-- Sliders -->
+      <div class="bg-slate-950/60 border border-slate-800 rounded-xl p-3.5 space-y-3.5">
+        <div>
+          <div class="flex justify-between text-xs mb-1">
+            <span class="text-slate-300 font-medium">吊運總重 (Total Load)</span>
+            <span class="mono font-semibold text-sky-300"><span id="val-load">1508</span> kg</span>
+          </div>
+          <input id="slider-load" type="range" min="500" max="1800" step="1" value="1508" class="w-full" />
+          <div class="flex justify-between text-[10px] text-slate-500 mt-0.5">
+            <span>500 kg</span>
+            <button id="btn-reset-1508" class="text-sky-400 hover:underline">重設 1,508 kg</button>
+            <span>1,800 kg</span>
+          </div>
+        </div>
+
+        <div>
+          <div class="flex justify-between text-xs mb-1">
+            <span class="text-slate-300 font-medium">重心偏移 X (CoG Length 2.3m)</span>
+            <span class="mono font-semibold text-fuchsia-300"><span id="val-cogx">0</span>%</span>
+          </div>
+          <input id="slider-cogx" type="range" min="-40" max="40" step="1" value="0" class="w-full" />
+        </div>
+
+        <div>
+          <div class="flex justify-between text-xs mb-1">
+            <span class="text-slate-300 font-medium">重心偏移 Y (CoG Width 1.7m)</span>
+            <span class="mono font-semibold text-fuchsia-300"><span id="val-cogy">0</span>%</span>
+          </div>
+          <input id="slider-cogy" type="range" min="-40" max="40" step="1" value="0" class="w-full" />
+        </div>
+
+        <!-- Toggles -->
+        <div class="pt-2 border-t border-slate-800/80 grid grid-cols-1 gap-2 text-xs">
+          <label class="flex items-center justify-between cursor-pointer py-1">
+            <span class="text-slate-200 font-medium">RP 80% SWL 上限 (1,600 kg / 400 kg 每點)</span>
+            <input id="toggle-rp" type="checkbox" checked class="w-4 h-4 accent-sky-400 rounded" />
+          </label>
+          <label class="flex items-center justify-between cursor-pointer py-1">
+            <span class="text-slate-200 font-medium">突顯傳力路徑 (B2 → B1 → P1 → Wheels)</span>
+            <input id="toggle-loadpath" type="checkbox" checked class="w-4 h-4 accent-amber-400 rounded" />
+          </label>
+          <label class="flex items-center justify-between cursor-pointer py-1">
+            <span class="text-slate-200 font-medium">顯示力向量箭咀 (Force Vectors)</span>
+            <input id="toggle-vectors" type="checkbox" checked class="w-4 h-4 accent-emerald-400 rounded" />
+          </label>
+          <label class="flex items-center justify-between cursor-pointer py-1">
+            <span class="text-slate-200 font-medium">透視線框模式 (X-Ray / Wireframe)</span>
+            <input id="toggle-xray" type="checkbox" class="w-4 h-4 accent-indigo-400 rounded" />
+          </label>
+        </div>
+      </div>
+
+      <!-- Summary KPIs -->
+      <div class="grid grid-cols-2 gap-2.5">
+        <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-3">
+          <div class="text-[11px] text-slate-400">有效受重支點</div>
+          <div id="kpi-active" class="text-lg font-bold mono text-white mt-0.5">4 / 4 Points</div>
+          <div id="kpi-cap" class="text-[11px] text-slate-400">名義上限 2,000 kg</div>
+        </div>
+        <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-3">
+          <div class="text-[11px] text-slate-400">系統佔比 (vs 基準)</div>
+          <div id="kpi-ratio" class="text-lg font-bold mono text-amber-300 mt-0.5">94.3%</div>
+          <div id="kpi-margin" class="text-[11px] text-slate-400">餘量 +92 kg</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Tab 2: Per-Winch Load Breakdown -->
+    <div id="tab-winches" class="tab-content hidden flex-1 overflow-y-auto p-4 space-y-3">
+      <div class="text-xs text-slate-400 bg-slate-950/60 border border-slate-800 rounded-xl p-3 leading-relaxed">
+        每台 <span class="text-slate-200 font-semibold">CHAMEAU WDD-500B</span> 額定 SWL 為 <span class="mono text-sky-300">500 kg</span>；若啟用 RP 80% 限額，等效控制線為 <span class="mono text-emerald-300">400 kg</span>。偏載計算包含 CoG 槓桿分配與動態放大效應（1.10× 示意）。
+      </div>
+      <div id="winch-cards" class="space-y-2.5"></div>
+      <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-3 text-xs space-y-1.5">
+        <div class="font-semibold text-slate-200">結構構件與荷載路徑 (Load Path)</div>
+        <div class="text-slate-400 leading-relaxed">
+          Load → Winch (6mm×1 fall, 3.25T bow shackle) → <span class="text-amber-300">B2 (CHS 48.3×4)</span> → <span class="text-sky-300">B1 (Channel 102×51×10kg)</span> → <span class="text-indigo-300">P1 (Channel 102×51×10kg)</span> → Lockable Wheels (1T SWL each).
+        </div>
+      </div>
+    </div>
+
+    <!-- Tab 3: MTR Briefing Talking Points -->
+    <div id="tab-brief" class="tab-content hidden flex-1 overflow-y-auto p-4 space-y-3">
+      <div class="flex items-center justify-between">
+        <span class="text-xs font-semibold text-slate-300">工程師會議重點 / Bilingual Comment</span>
+        <button id="btn-copy-brief" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-sky-500 hover:bg-sky-400 text-slate-950 transition">
+          複製講稿
+        </button>
+      </div>
+      <div id="copy-feedback" class="hidden text-xs text-emerald-400 font-medium">已複製到剪貼簿。</div>
+
+      <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3.5 text-xs space-y-3 leading-relaxed text-slate-200">
+        <div>
+          <div class="font-semibold text-sky-300 mb-1">1. 數字踩線與 3 點爆煲</div>
+          <p class="text-slate-300">Form 3 總 SWL 為 2,000 kg（RP 80% 為 1,600 kg），1,508 kg 已佔 94.3%。一旦 1 角鬆索變成 3 點受重（3 × 500 = 1,500 kg），1,508 kg 即超出額定總和。</p>
+        </div>
+        <div>
+          <div class="font-semibold text-amber-300 mb-1">2. 次級構件與焊縫風險</div>
+          <p class="text-slate-300">偏載會令 B2（CHS 48.3×4）承受額外抗扭與彎矩，圖則 3mm / 5mm 焊縫標註及架身自重需 RPE 計算書確認。</p>
+        </div>
+        <div>
+          <div class="font-semibold text-emerald-300 mb-1">3. 現場 Hold Point 要求</div>
+          <p class="text-slate-300">RPE CoG/偏載計算、Load Cell 或均衡裝置、鎖定輪制動、核對 HSK001/HSK002 編號及 100–200 mm 試吊（Trial Lift）。</p>
+        </div>
+        <div class="pt-2 border-t border-slate-800 text-[11px] text-slate-400 mono" id="brief-en-text">
+          EN: While Form 3 whole-system SWL is 2,000 kg (1,600 kg at 80% RP cap), 1,508 kg leaves only 92 kg margin. Under 3-point eccentric loading (1,500 kg nominal), 1,508 kg exceeds capacity. Request RPE CoG/load-sharing calculation, load-levelling/tension monitoring, and trial-lift hold point.
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    // --- Engineering Constants (mm -> scene units where 1 unit = 1m) ---
+    const FRAME_L = 2.30;   // X axis
+    const FRAME_W = 1.70;   // Z axis
+    const FRAME_H = 1.60;   // Y axis (1.50 - 1.70m range)
+    const WHEEL_H = 0.12;
+    const WINCH_SWL = 500;  // kg each
+    const SYSTEM_SWL = 2000;
+    const RP_FACTOR = 0.80;
+
+    // 4 Winch corner coordinates (relative to frame center)
+    const CORNERS = [
+      { id: 'W1 (FL)', x: -FRAME_L / 2 + 0.15, z: -FRAME_W / 2 + 0.15, sx: -1, sz: -1 },
+      { id: 'W2 (FR)', x:  FRAME_L / 2 - 0.15, z: -FRAME_W / 2 + 0.15, sx:  1, sz: -1 },
+      { id: 'W3 (RL)', x: -FRAME_L / 2 + 0.15, z:  FRAME_W / 2 - 0.15, sx: -1, sz:  1 },
+      { id: 'W4 (RR)', x:  FRAME_L / 2 - 0.15, z:  FRAME_W / 2 - 0.15, sx:  1, sz:  1 },
+    ];
+
+    // --- State ---
+    const state = {
+      preset: 'threept',
+      totalLoad: 1508,
+      cogX: 0.14,       // normalized -0.4 to +0.4
+      cogY: 0.12,       // normalized -0.4 to +0.4
+      forceThreePoint: true,
+      unloadedCorner: 3, // W4 (RR) slack / unloaded in 3-point preset
+      rpLimit: true,
+      showLoadPath: true,
+      showVectors: true,
+      xray: false,
+      activeTab: 'sim',
+    };
+
+    // --- Three.js Setup ---
+    const canvas = document.getElementById('scene-canvas');
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.15;
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x0b1120);
+    scene.fog = new THREE.FogExp2(0x0b1120, 0.045);
+
+    const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 100);
+    camera.position.set(3.4, 2.5, 3.6);
+
+    const controls = new OrbitControls(camera, canvas);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.07;
+    controls.target.set(0, 0.85, 0);
+
+    // Lighting
+    const ambientLight = new THREE.HemisphereLight(0xdbeafe, 0x1e293b, 0.9);
+    scene.add(ambientLight);
+
+    const dirLight = new THREE.DirectionalLight(0xffffff, 1.8);
+    dirLight.position.set(4.5, 7, 5);
+    dirLight.castShadow = true;
+    dirLight.shadow.mapSize.set(1024, 1024);
+    dirLight.shadow.camera.near = 1;
+    dirLight.shadow.camera.far = 20;
+    const d = 3.5;
+    dirLight.shadow.camera.left = -d;
+    dirLight.shadow.camera.right = d;
+    dirLight.shadow.camera.top = d;
+    dirLight.shadow.camera.bottom = -d;
+    scene.add(dirLight);
+
+    const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.6);
+    rimLight.position.set(-4, 3, -4);
+    scene.add(rimLight);
+
+    // Ground Grid
+    const grid = new THREE.GridHelper(12, 24, 0x334155, 0x1e293b);
+    scene.add(grid);
+
+    const groundPlane = new THREE.Mesh(
+      new THREE.PlaneGeometry(20, 20),
+      new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.9, metalness: 0.1 })
+    );
+    groundPlane.rotation.x = -Math.PI / 2;
+    groundPlane.position.y = -0.002;
+    groundPlane.receiveShadow = true;
+    scene.add(groundPlane);
+
+    // --- Materials ---
+    const steelMat = new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.72, roughness: 0.32 });
+    const boxMat = new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.65, roughness: 0.4 });
+    const wheelMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.85 });
+    const loadMat = new THREE.MeshStandardMaterial({ color: 0x1d4ed8, metalness: 0.25, roughness: 0.55 });
+    const pathMatB2 = new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0xb45309, emissiveIntensity: 0.75, metalness: 0.4, roughness: 0.25 });
+    const pathMatB1 = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.65, metalness: 0.4, roughness: 0.25 });
+    const pathMatP1 = new THREE.MeshStandardMaterial({ color: 0xa855f7, emissive: 0x7e22ce, emissiveIntensity: 0.65, metalness: 0.4, roughness: 0.25 });
+
+    // --- Frame Group ---
+    const frameGroup = new THREE.Group();
+    scene.add(frameGroup);
+
+    const b2Meshes = [];
+    const b1Meshes = [];
+    const p1Meshes = [];
+
+    function buildFrame() {
+      const topY = WHEEL_H + FRAME_H;
+      const botY = WHEEL_H + 0.35;
+
+      // P1 Vertical Columns (4 corners)
+      const colGeo = new THREE.BoxGeometry(0.10, FRAME_H, 0.06);
+      CORNERS.forEach((c) => {
+        const col = new THREE.Mesh(colGeo, steelMat);
+        col.position.set(c.x, WHEEL_H + FRAME_H / 2, c.z);
+        col.castShadow = true;
+        frameGroup.add(col);
+        p1Meshes.push(col);
+
+        // Lifting Eye on top corner
+        const eye = new THREE.Mesh(new THREE.TorusGeometry(0.055, 0.015, 10, 20), steelMat);
+        eye.position.set(c.x, topY + 0.05, c.z);
+        frameGroup.add(eye);
+
+        // Lockable Wheel (1T SWL)
+        const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.05, 16), wheelMat);
+        wheel.rotation.z = Math.PI / 2;
+        wheel.position.set(c.x, 0.06, c.z);
+        wheel.castShadow = true;
+        frameGroup.add(wheel);
+      });
+
+      // B1 Main Longitudinal & Transverse Beams
+      const longGeo = new THREE.BoxGeometry(FRAME_L, 0.10, 0.06);
+      [-FRAME_W / 2 + 0.15, FRAME_W / 2 - 0.15].forEach((zPos) => {
+        const topB = new THREE.Mesh(longGeo, steelMat);
+        topB.position.set(0, topY, zPos);
+        topB.castShadow = true;
+        frameGroup.add(topB);
+        b1Meshes.push(topB);
+
+        const botB = new THREE.Mesh(longGeo, steelMat);
+        botB.position.set(0, botY, zPos);
+        frameGroup.add(botB);
+        b1Meshes.push(botB);
+      });
+
+      const transGeo = new THREE.BoxGeometry(0.06, 0.10, FRAME_W - 0.30);
+      [-FRAME_L / 2 + 0.15, FRAME_L / 2 - 0.15].forEach((xPos) => {
+        const beam = new THREE.Mesh(transGeo, steelMat);
+        beam.position.set(xPos, topY, 0);
+        frameGroup.add(beam);
+        b1Meshes.push(beam);
+      });
+
+      // B2 Cross Members (CHS 48.3x4)
+      const b2Geo = new THREE.CylinderGeometry(0.026, 0.026, FRAME_W - 0.30, 12);
+      b2Geo.rotateX(Math.PI / 2);
+      for (let i = -2; i <= 2; i++) {
+        const xPos = i * 0.42;
+        const tube = new THREE.Mesh(b2Geo, steelMat);
+        tube.position.set(xPos, topY - 0.02, 0);
+        frameGroup.add(tube);
+        b2Meshes.push(tube);
+      }
+
+      // Side Winch Storage Steel Box (3mm thk)
+      const sideBox = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.40, 0.42), boxMat);
+      sideBox.position.set(-FRAME_L / 2 - 0.16, topY - 0.22, -0.35);
+      sideBox.castShadow = true;
+      frameGroup.add(sideBox);
+
+      // Umbrella Mount Tube (CHS 48.3x4)
+      const umbTube = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 0.50, 12), steelMat);
+      umbTube.position.set(FRAME_L / 2 + 0.04, topY + 0.10, FRAME_W / 2 - 0.15);
+      frameGroup.add(umbTube);
+    }
+    buildFrame();
+
+    // --- Winches, Cables & Force Vectors ---
+    const winchVisuals = CORNERS.map((c) => {
+      const winchMat = new THREE.MeshStandardMaterial({ color: 0x10b981, metalness: 0.4, roughness: 0.35 });
+      const winchMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.095, 0.16, 16), winchMat);
+      winchMesh.position.set(c.x, WHEEL_H + FRAME_H - 0.14, c.z);
+      winchMesh.castShadow = true;
+      scene.add(winchMesh);
+
+      const cableMat = new THREE.MeshStandardMaterial({ color: 0x10b981, roughness: 0.5 });
+      const cableMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 1, 8), cableMat);
+      scene.add(cableMesh);
+
+      const arrow = new THREE.ArrowHelper(new THREE.Vector3(0, 1, 0), new THREE.Vector3(c.x, WHEEL_H + FRAME_H + 0.05, c.z), 0.6, 0x10b981, 0.16, 0.11);
+      scene.add(arrow);
+
+      return { winchMesh, winchMat, cableMesh, cableMat, arrow };
+    });
+
+    // --- Suspended Load Block ---
+    const loadGroup = new THREE.Group();
+    const loadMesh = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.42, 1.05), loadMat);
+    loadMesh.castShadow = true;
+    loadMesh.receiveShadow = true;
+    loadGroup.add(loadMesh);
+
+    const loadEdge = new THREE.LineSegments(
+      new THREE.EdgesGeometry(loadMesh.geometry),
+      new THREE.LineBasicMaterial({ color: 0x93c5fd })
+    );
+    loadGroup.add(loadEdge);
+    scene.add(loadGroup);
+
+    // Centroid & CoG Markers
+    const centroidMarker = new THREE.Mesh(
+      new THREE.SphereGeometry(0.055, 16, 16),
+      new THREE.MeshBasicMaterial({ color: 0x22d3ee })
+    );
+    scene.add(centroidMarker);
+
+    const cogMarker = new THREE.Mesh(
+      new THREE.SphereGeometry(0.075, 18, 18),
+      new THREE.MeshStandardMaterial({ color: 0xe879f9, emissive: 0xc026d3, emissiveIntensity: 0.9 })
+    );
+    scene.add(cogMarker);
+
+    // --- Load Calculation (CoG + 3-Point / Eccentricity) ---
+    function computeLoads() {
+      const rx = state.cogX * 0.95; // normalized corner influence
+      const rz = state.cogY * 0.95;
+      const dynFactor = state.forceThreePoint ? 1.10 : 1.03;
+      const effectiveTotal = state.totalLoad * dynFactor;
+
+      // Bilinear-like weights for 4 corners
+      const rawWeights = CORNERS.map((c, idx) => {
+        if (state.forceThreePoint && idx === state.unloadedCorner) return 0.0;
+        const wx = 1 + c.sx * rx * 1.45;
+        const wz = 1 + c.sz * rz * 1.45;
+        return Math.max(0.05, wx * wz);
+      });
+
+      const sumW = rawWeights.reduce((a, b) => a + b, 0) || 1;
+      const shares = rawWeights.map((w) => (effectiveTotal * w) / sumW);
+      const activeCount = state.forceThreePoint ? 3 : 4;
+      const nominalCap = activeCount * WINCH_SWL;
+      const capLimit = state.rpLimit ? SYSTEM_SWL * RP_FACTOR : SYSTEM_SWL;
+      const perWinchLimit = state.rpLimit ? WINCH_SWL * RP_FACTOR : WINCH_SWL;
+
+      return { shares, activeCount, nominalCap, capLimit, perWinchLimit, effectiveTotal };
+    }
+
+    function statusColor(loadKg, perWinchLimit) {
+      if (loadKg > WINCH_SWL) return { hex: 0xf43f5e, css: 'text-rose-400', bar: 'bg-rose-500', label: 'OVERLOAD' };
+      if (loadKg > perWinchLimit) return { hex: 0xf59e0b, css: 'text-amber-400', bar: 'bg-amber-400', label: 'WARNING' };
+      return { hex: 0x10b981, css: 'text-emerald-400', bar: 'bg-emerald-400', label: 'SAFE' };
+    }
+
+    // --- UI Sync ---
+    const winchCardsEl = document.getElementById('winch-cards');
+    const alertBox = document.getElementById('alert-box');
+    const alertDot = document.getElementById('alert-dot');
+    const alertText = document.getElementById('alert-text');
+
+    function updateUI(calc) {
+      document.getElementById('val-load').textContent = state.totalLoad;
+      document.getElementById('val-cogx').textContent = Math.round(state.cogX * 100);
+      document.getElementById('val-cogy').textContent = Math.round(state.cogY * 100);
+
+      const { shares, activeCount, nominalCap, capLimit, perWinchLimit } = calc;
+      const ratioPct = ((state.totalLoad / capLimit) * 100).toFixed(1);
+      const marginKg = Math.round(capLimit - state.totalLoad);
+
+      document.getElementById('kpi-active').textContent = `${activeCount} / 4 Points`;
+      document.getElementById('kpi-cap').textContent = `名義上限 ${nominalCap.toLocaleString()} kg`;
+      document.getElementById('kpi-ratio').textContent = `${ratioPct}%`;
+      document.getElementById('kpi-margin').textContent = marginKg >= 0 ? `餘量 +${marginKg} kg` : `超限 ${marginKg} kg`;
+
+      // Alert Banner
+      const maxWinch = Math.max(...shares);
+      const anyOverload = maxWinch > WINCH_SWL || state.totalLoad > nominalCap;
+      const anyWarn = maxWinch > perWinchLimit || state.totalLoad > capLimit;
+
+      if (anyOverload) {
+        alertBox.className = 'px-4 py-2 rounded-xl border border-rose-500/80 bg-rose-950/90 text-rose-100 text-xs sm:text-sm font-semibold shadow-2xl backdrop-blur-md flex items-center gap-2';
+        alertDot.className = 'w-2.5 h-2.5 rounded-full bg-rose-400 animate-ping';
+        alertText.textContent = `超載警告：${activeCount} 點受重上限 ${nominalCap} kg，單台最高 ${Math.round(maxWinch)} kg（>500 kg SWL）`;
+      } else if (anyWarn) {
+        alertBox.className = 'px-4 py-2 rounded-xl border border-amber-400/80 bg-amber-950/90 text-amber-100 text-xs sm:text-sm font-semibold shadow-2xl backdrop-blur-md flex items-center gap-2';
+        alertDot.className = 'w-2.5 h-2.5 rounded-full bg-amber-400';
+        alertText.textContent = `踩線提示：接近 ${state.rpLimit ? 'RP 80% (1,600 kg)' : 'Form 3 (2,000 kg)'} 上限，偏載容錯極低`;
+      } else {
+        alertBox.className = 'px-4 py-2 rounded-xl border border-emerald-500/70 bg-emerald-950/85 text-emerald-100 text-xs sm:text-sm font-semibold shadow-2xl backdrop-blur-md flex items-center gap-2';
+        alertDot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400';
+        alertText.textContent = `荷載受控：${activeCount} 點分擔，單台最高 ${Math.round(maxWinch)} kg`;
+      }
+
+      // Per-winch cards
+      winchCardsEl.innerHTML = CORNERS.map((c, i) => {
+        const kg = shares[i];
+        const pct = Math.min(140, (kg / WINCH_SWL) * 100);
+        const st = statusColor(kg, perWinchLimit);
+        const slack = state.forceThreePoint && i === state.unloadedCorner;
+        return `
+          <div class="bg-slate-950/75 border border-slate-800 rounded-xl p-3">
+            <div class="flex items-center justify-between text-xs mb-1.5">
+              <span class="font-semibold text-slate-200">${c.id} ${slack ? '<span class="text-slate-500 font-normal">(Slack / 卸載)</span>' : ''}</span>
+              <span class="mono font-semibold ${st.css}">${Math.round(kg)} kg (${Math.round((kg / WINCH_SWL) * 100)}%)</span>
+            </div>
+            <div class="w-full h-2 rounded-full bg-slate-800 overflow-hidden">
+              <div class="h-full ${st.bar} transition-all duration-150" style="width:${Math.min(100, pct)}%"></div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // --- Material Highlight Toggles ---
+    function applyVisualToggles() {
+      const wire = state.xray;
+      [steelMat, boxMat, loadMat].forEach((m) => {
+        m.wireframe = wire;
+        m.transparent = wire;
+        m.opacity = wire ? 0.45 : 1.0;
+      });
+
+      const lp = state.showLoadPath;
+      b2Meshes.forEach((m) => { m.material = lp ? pathMatB2 : steelMat; });
+      b1Meshes.forEach((m) => { m.material = lp ? pathMatB1 : steelMat; });
+      p1Meshes.forEach((m) => { m.material = lp ? pathMatP1 : steelMat; });
+
+      winchVisuals.forEach((w) => { w.arrow.visible = state.showVectors; });
+    }
+
+    // --- Animation Loop ---
+    function updateScene() {
+      const calc = computeLoads();
+      const { shares, perWinchLimit } = calc;
+
+      // CoG marker position
+      const cogWorldX = state.cogX * (FRAME_L * 0.65);
+      const cogWorldZ = state.cogY * (FRAME_W * 0.65);
+      const loadY = 0.62;
+
+      centroidMarker.position.set(0, loadY + 0.25, 0);
+      cogMarker.position.set(cogWorldX, loadY + 0.25, cogWorldZ);
+
+      // Dynamic load tilt matching CoG offset
+      loadGroup.position.set(cogWorldX * 0.35, loadY, cogWorldZ * 0.35);
+      loadGroup.rotation.z = -state.cogX * 0.16;
+      loadGroup.rotation.x =  state.cogY * 0.16;
+
+      const topY = WHEEL_H + FRAME_H - 0.22;
+
+      CORNERS.forEach((c, i) => {
+        const kg = shares[i];
+        const st = statusColor(kg, perWinchLimit);
+        const v = winchVisuals[i];
+
+        v.winchMat.color.setHex(st.hex);
+        v.cableMat.color.setHex(st.hex);
+
+        const isSlack = state.forceThreePoint && i === state.unloadedCorner;
+        const loadAttach = new THREE.Vector3(c.x * 0.65, loadY + 0.21, c.z * 0.65).applyEuler(loadGroup.rotation).add(loadGroup.position);
+        if (isSlack) loadAttach.y += 0.14;
+
+        const cableLen = Math.max(0.15, topY - loadAttach.y);
+        v.cableMesh.scale.set(1, cableLen, 1);
+        v.cableMesh.position.set(c.x, loadAttach.y + cableLen / 2, c.z);
+
+        const arrowLen = Math.max(0.12, (kg / WINCH_SWL) * 0.72);
+        v.arrow.setLength(arrowLen, Math.min(0.22, arrowLen * 0.32), Math.min(0.15, arrowLen * 0.22));
+        v.arrow.setColor(st.hex);
+      });
+
+      updateUI(calc);
+    }
+
+    // --- Event Listeners ---
+    const sliderLoad = document.getElementById('slider-load');
+    const sliderCogX = document.getElementById('slider-cogx');
+    const sliderCogY = document.getElementById('slider-cogy');
+
+    sliderLoad.addEventListener('input', () => { state.totalLoad = Number(sliderLoad.value); updateScene(); });
+    sliderCogX.addEventListener('input', () => { state.cogX = Number(sliderCogX.value) / 100; updateScene(); });
+    sliderCogY.addEventListener('input', () => { state.cogY = Number(sliderCogY.value) / 100; updateScene(); });
+
+    document.getElementById('btn-reset-1508').addEventListener('click', () => {
+      state.totalLoad = 1508;
+      sliderLoad.value = 1508;
+      updateScene();
+    });
+
+    document.querySelectorAll('.preset-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const p = btn.dataset.preset;
+        state.preset = p;
+        if (p === 'balanced') {
+          state.forceThreePoint = false;
+          state.cogX = 0; state.cogY = 0;
+        } else if (p === 'threept') {
+          state.forceThreePoint = true;
+          state.cogX = 0.14; state.cogY = 0.12;
+        } else if (p === 'severe') {
+          state.forceThreePoint = true;
+          state.cogX = 0.34; state.cogY = 0.28;
+        }
+        sliderCogX.value = Math.round(state.cogX * 100);
+        sliderCogY.value = Math.round(state.cogY * 100);
+        updateScene();
+      });
+    });
+
+    document.getElementById('toggle-rp').addEventListener('change', (e) => { state.rpLimit = e.target.checked; updateScene(); });
+    document.getElementById('toggle-loadpath').addEventListener('change', (e) => { state.showLoadPath = e.target.checked; applyVisualToggles(); });
+    document.getElementById('toggle-vectors').addEventListener('change', (e) => { state.showVectors = e.target.checked; applyVisualToggles(); });
+    document.getElementById('toggle-xray').addEventListener('change', (e) => { state.xray = e.target.checked; applyVisualToggles(); });
+
+    // Camera Presets
+    const camPresets = {
+      iso:      { pos: [3.4, 2.5, 3.6], target: [0, 0.85, 0] },
+      front:    { pos: [0, 1.3, 4.4],   target: [0, 0.95, 0] },
+      top:      { pos: [0.01, 5.2, 0.01], target: [0, 0.8, 0] },
+      loadpath: { pos: [1.9, 2.1, 1.8], target: [0.7, 1.4, 0.4] },
+    };
+    document.querySelectorAll('.cam-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const cfg = camPresets[btn.dataset.cam];
+        if (!cfg) return;
+        camera.position.set(...cfg.pos);
+        controls.target.set(...cfg.target);
+        controls.update();
+      });
+    });
+
+    // Tabs
+    document.querySelectorAll('.tab-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const t = btn.dataset.tab;
+        document.querySelectorAll('.tab-btn').forEach((b) => b.className = 'tab-btn py-2 rounded-lg text-xs font-semibold text-slate-400 hover:text-slate-200');
+        btn.className = 'tab-btn py-2 rounded-lg text-xs font-semibold bg-slate-800 text-sky-300 border border-slate-700';
+        document.querySelectorAll('.tab-content').forEach((c) => c.classList.add('hidden'));
+        document.getElementById(`tab-${t}`).classList.remove('hidden');
+      });
+    });
+
+    // Copy Briefing
+    document.getElementById('btn-copy-brief').addEventListener('click', () => {
+      const text = document.getElementById('brief-en-text').textContent.trim();
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); } catch (_) {}
+      document.body.removeChild(ta);
+      const fb = document.getElementById('copy-feedback');
+      fb.classList.remove('hidden');
+      setTimeout(() => fb.classList.add('hidden'), 2000);
+    });
+
+    // Resize Handling
+    function onResize() {
+      const parent = canvas.parentElement;
+      const w = parent.clientWidth;
+      const h = parent.clientHeight;
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h, false);
+    }
+    window.addEventListener('resize', onResize);
+    onResize();
+
+    applyVisualToggles();
+    updateScene();
+
+    function animate() {
+      requestAnimationFrame(animate);
+      controls.update();
+      renderer.render(scene, camera);
+    }
+    animate();
+  </script>
+</body>
+</html>
